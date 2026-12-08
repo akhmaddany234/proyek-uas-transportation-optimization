@@ -1,5 +1,3 @@
-"""Implementasi Northwest Corner Method (NWC) untuk solusi awal model transportasi."""
-
 from __future__ import annotations
 
 import numpy as np
@@ -7,14 +5,8 @@ import numpy as np
 from .utils import TOL, TransportationResult, build_initial_result
 
 
-def solve_nwc(
-    cost: np.ndarray,
-    supply: np.ndarray,
-    demand: np.ndarray,
-    suppliers: list[str],
-    destinations: list[str],
-) -> TransportationResult:
-    """Menyelesaikan solusi awal transportasi menggunakan Northwest Corner Method (NWC)."""
+def solve_nwc(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: list[str],destinations: list[str]) -> TransportationResult:
+
     cost_arr = np.asarray(cost, dtype=float)
     sup = np.asarray(supply, dtype=float).copy()
     dem = np.asarray(demand, dtype=float).copy()

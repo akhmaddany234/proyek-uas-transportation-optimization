@@ -481,26 +481,6 @@ def _render_initial_method_tab(data: TransportationData, code: str) -> None:
     )
     st.dataframe(detail_fmt, use_container_width=True, hide_index=True)
 
-    # st.markdown("#### Validasi Supply dan Demand")
-    # val_col1, val_col2 = st.columns(2)
-    # with val_col1:
-    #     st.caption("Validasi Supply (Baris)")
-    #     st.dataframe(
-    #         res.supply_validation_df.style.format(
-    #             {"Supply": "{:,.2f}", "Total Alokasi": "{:,.2f}", "Selisih": "{:,.2f}"}
-    #         ),
-    #         use_container_width=True,
-    #         hide_index=True,
-    #     )
-    # with val_col2:
-    #     st.caption("Validasi Demand (Kolom)")
-    #     st.dataframe(
-    #         res.demand_validation_df.style.format(
-    #             {"Demand": "{:,.2f}", "Total Alokasi": "{:,.2f}", "Selisih": "{:,.2f}"}
-    #         ),
-    #         use_container_width=True,
-    #         hide_index=True,
-    #     )
 
 
 def render_initial_solutions_page() -> None:
@@ -510,11 +490,6 @@ def render_initial_solutions_page() -> None:
     data = _require_valid_data()
     if data is None:
         return
-
-    # if st.button("Jalankan Ketiga Metode (NWC, LCM, VAM) Sekaligus"):
-    #     for code in ("NWC", "LCM", "VAM"):
-    #         _compute_initial_method(data, code)
-    #     st.success("Ketiga metode solusi awal berhasil dihitung.")
 
     tabs = st.tabs(
         [
@@ -902,15 +877,10 @@ def render_convergence_page() -> None:
         st.plotly_chart(fig_multi, use_container_width=True)
 
 
-# ==============================================================================
-# HALAMAN 7 — EKSPOR HASIL
-# ==============================================================================
 def render_bio_page() -> None:
     st.title("Bio Profile")
 
-
 def main():
-    """Fungsi utama aplikasi Streamlit."""
     st.set_page_config(
         page_title="Optimasi Biaya Transportasi",
         page_icon="",

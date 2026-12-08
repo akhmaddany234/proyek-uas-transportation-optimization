@@ -35,7 +35,7 @@ Aplikasi interaktif berbasis **Streamlit** untuk menyelesaikan dan menganalisis 
 
 ## Cara Menjalankan Aplikasi
 
-Dari direktori `Proyek UAS` (atau `antigraviti`):
+Dari direktori `Proyek UAS`:
 
 ```bash
 # Menggunakan virtual environment proyek
