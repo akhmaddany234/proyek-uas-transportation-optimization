@@ -616,7 +616,7 @@ def render_modi_page():
 
     with st.expander("Pengaturan Lanjutan Algoritma MODI", expanded=False):
         max_iter = st.number_input("Batas Maksimum Iterasi", min_value=10, max_value=5000, value=1000, step=50)
-        tol_exp = st.selectbox("Toleransi Numerik Optimalitas", options=[1e-7, 1e-6, 1e-9], index=0)
+        tol_exp = st.selectbox("Toleransi Numerik Optimalitas", options=[0, 1e-7, 1e-6, 1e-9], index=0)
 
     if run_clicked:
         with st.spinner(f"Menjalankan optimasi MODI dari solusi awal {selected_method}..."):
