@@ -613,19 +613,19 @@ def render_modi_page():
         st.write("")
         st.write("")
         run_clicked = st.button("Jalankan Optimasi MODI", type="primary", use_container_width=True)
-    # dimatikan dahulu ya
-    # with st.expander("Pengaturan Lanjutan Algoritma MODI", expanded=False):
-    #     max_iter = st.number_input("Batas Maksimum Iterasi", min_value=10, max_value=5000, value=1000, step=50)
-    #     tol_exp = st.selectbox("Toleransi Numerik Optimalitas", options=[0, 1e-7, 1e-6, 1e-9], index=0)
 
-    # if run_clicked:
-    #     with st.spinner(f"Menjalankan optimasi MODI dari solusi awal {selected_method}..."):
-    #         _compute_modi_method(
-    #             data,
-    #             selected_method,
-    #             max_iterations=int(max_iter),
-    #             tol=float(tol_exp),
-    #         )
+    with st.expander("Pengaturan Lanjutan Algoritma MODI", expanded=False):
+        max_iter = st.number_input("Batas Maksimum Iterasi", min_value=10, max_value=5000, value=1000, step=50)
+        tol_exp = st.selectbox("Toleransi Numerik Optimalitas", options=[0, 1e-7, 1e-6, 1e-9], index=0)
+
+    if run_clicked:
+        with st.spinner(f"Menjalankan optimasi MODI dari solusi awal {selected_method}..."):
+            _compute_modi_method(
+                data,
+                selected_method,
+                max_iterations=int(max_iter),
+                tol=float(tol_exp),
+            )
 
     modi_results: dict[str, MODIResult] = st.session_state["modi_results"]
     if selected_method not in modi_results:
