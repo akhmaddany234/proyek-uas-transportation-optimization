@@ -932,14 +932,14 @@ def _render_proses_tab(data: TransportationData, code: str, solver) -> None:
     m1.metric("Jumlah Iterasi", f"{len(riwayat)}")
     m2.metric("Total Biaya Awal (Z)", format_idr(riwayat[-1]["akumulasi"]))
 
-    if st.toggle("Tampilkan semua iterasi sekaligus", key=f"{code}_semua"):
-        for langkah in riwayat:
-            _render_iterasi(data, langkah)
-    else:
-        nomor = 1
-        if len(riwayat) > 1:
-            nomor = st.slider("Pilih iterasi", 1, len(riwayat), 1, key=f"{code}_iterasi")
-        _render_iterasi(data, riwayat[nomor - 1])
+    # if st.toggle("Tampilkan semua iterasi sekaligus", key=f"{code}_semua"):
+    #     for langkah in riwayat:
+    #         _render_iterasi(data, langkah)
+    # else:
+    #     nomor = 1
+    #     if len(riwayat) > 1:
+    #         nomor = st.slider("Pilih iterasi", 1, len(riwayat), 1, key=f"{code}_iterasi")
+    #     _render_iterasi(data, riwayat[nomor - 1])
 
     st.subheader("Ringkasan Iterasi")
     ringkasan = pd.DataFrame(
