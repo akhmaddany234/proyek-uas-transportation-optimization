@@ -1,19 +1,22 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 
 from .utils import TOL, TransportationResult, build_initial_result
 
 
-def solve_lcm(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: list[str],destinations: list[str],) -> TransportationResult:
-    """Menyelesaikan solusi awal transportasi menggunakan Least Cost Method (LCM)."""
+def iterasi_lcm(cost: np.ndarray, supply: np.ndarray, demand: np.ndarray) -> Iterator[dict]:
+    """Menjalankan LCM langkah demi langkah. Data asli tidak diubah."""
     cost_arr = np.asarray(cost, dtype=float)
     sup_LC = np.asarray(supply, dtype=float).copy()
     dem_LC = np.asarray(demand, dtype=float).copy()
 
     m, n = cost_arr.shape
     allocation = np.zeros((m, n), dtype=float)
-    basis: list[tuple[int, int]] = []
+    akumulasi = 0.0
+    iterasi = 1
 
     baris_aktif = set(range(m))
     kolom_aktif = set(range(n))
@@ -35,7 +38,8 @@ def solve_lcm(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: 
             jumlah = 0.0
 
         allocation[i, j] = jumlah
-        basis.append((i, j))
+        biaya_langkah = jumlah * cost_arr[i, j]
+        akumulasi += biaya_langkah
 
         sup_LC[i] -= jumlah
         dem_LC[j] -= jumlah
@@ -44,6 +48,31 @@ def solve_lcm(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: 
             baris_aktif.remove(i)
         if dem_LC[j] <= TOL:
             kolom_aktif.remove(j)
+
+        yield {
+            "iterasi": iterasi,
+            "baris": i,
+            "kolom": j,
+            "alokasi": jumlah,
+            "biaya_satuan": float(cost_arr[i, j]),
+            "biaya_langkah": float(biaya_langkah),
+            "akumulasi": float(akumulasi),
+            "matriks": allocation.copy(),
+            "sisa_supply": float(sup_LC[i]),
+            "sisa_demand": float(dem_LC[j]),
+        }
+        iterasi += 1
+
+
+def solve_lcm(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: list[str],destinations: list[str],) -> TransportationResult:
+    """Menyelesaikan solusi awal transportasi menggunakan Least Cost Method (LCM)."""
+    cost_arr = np.asarray(cost, dtype=float)
+    allocation = np.zeros(cost_arr.shape, dtype=float)
+    basis: list[tuple[int, int]] = []
+
+    for langkah in iterasi_lcm(cost_arr, supply, demand):
+        allocation = langkah["matriks"]
+        basis.append((langkah["baris"], langkah["kolom"]))
 
     return build_initial_result(
         method_name="LCM",

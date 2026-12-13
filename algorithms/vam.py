@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 
 from .utils import TOL, TransportationResult, build_initial_result
 
 
-def solve_vam(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: list[str],destinations: list[str],) -> TransportationResult:
-    """Menyelesaikan solusi awal transportasi menggunakan Vogel's Approximation Method (VAM)."""
+def iterasi_vam(cost: np.ndarray, supply: np.ndarray, demand: np.ndarray) -> Iterator[dict]:
+    """Menjalankan VAM langkah demi langkah. Data asli tidak diubah."""
     cost_arr = np.asarray(cost, dtype=float)
     sup = np.asarray(supply, dtype=float).copy()
     dem = np.asarray(demand, dtype=float).copy()
 
     m, n = cost_arr.shape
     allocation = np.zeros((m, n), dtype=float)
-    basis: list[tuple[int, int]] = []
+    akumulasi = 0.0
+    iterasi = 1
 
     baris_aktif = set(range(m))
     kolom_aktif = set(range(n))
@@ -58,7 +61,8 @@ def solve_vam(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: 
             jumlah = 0.0
 
         allocation[i, j] = jumlah
-        basis.append((i, j))
+        biaya_langkah = jumlah * cost_arr[i, j]
+        akumulasi += biaya_langkah
 
         sup[i] -= jumlah
         dem[j] -= jumlah
@@ -67,6 +71,35 @@ def solve_vam(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: 
             baris_aktif.remove(i)
         if dem[j] <= TOL:
             kolom_aktif.remove(j)
+
+        yield {
+            "iterasi": iterasi,
+            "baris": i,
+            "kolom": j,
+            "alokasi": jumlah,
+            "biaya_satuan": float(cost_arr[i, j]),
+            "biaya_langkah": float(biaya_langkah),
+            "akumulasi": float(akumulasi),
+            "matriks": allocation.copy(),
+            "sisa_supply": float(sup[i]),
+            "sisa_demand": float(dem[j]),
+            "jenis": jenis,
+            "penalti": penalties[0][0],
+            "penalti_baris": {p[3]: p[0] for p in penalties if p[4] == "baris"},
+            "penalti_kolom": {p[3]: p[0] for p in penalties if p[4] == "kolom"},
+        }
+        iterasi += 1
+
+
+def solve_vam(cost: np.ndarray,supply: np.ndarray,demand: np.ndarray,suppliers: list[str],destinations: list[str],) -> TransportationResult:
+    """Menyelesaikan solusi awal transportasi menggunakan Vogel's Approximation Method (VAM)."""
+    cost_arr = np.asarray(cost, dtype=float)
+    allocation = np.zeros(cost_arr.shape, dtype=float)
+    basis: list[tuple[int, int]] = []
+
+    for langkah in iterasi_vam(cost_arr, supply, demand):
+        allocation = langkah["matriks"]
+        basis.append((langkah["baris"], langkah["kolom"]))
 
     return build_initial_result(
         method_name="VAM",

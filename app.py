@@ -16,7 +16,9 @@ if str(BASE_DIR) not in sys.path:
 
 from algorithms import (MODIResult,TransportationData,TransportationResult,parse_and_validate_csv,
                         solve_lcm,solve_modi,solve_nwc,solve_vam,)
+from algorithms.lcm import iterasi_lcm
 from algorithms.nwc import iterasi_nwc
+from algorithms.vam import iterasi_vam
 
 DEFAULT_CSV_PATH = BASE_DIR / "tabel_biaya_transportasi.csv"
 
@@ -878,12 +880,26 @@ def render_convergence_page() -> None:
         st.plotly_chart(fig_multi, use_container_width=True)
 
 
-def _render_iterasi_nwc(data: TransportationData, langkah: dict) -> None:
-    """Menampilkan satu iterasi NWC: matriks alokasi utuh dan ringkasan sel yang diisi."""
+def _render_iterasi(data: TransportationData, langkah: dict) -> None:
+    """Menampilkan satu iterasi: matriks alokasi utuh dan ringkasan sel yang diisi."""
     i, j = langkah["baris"], langkah["kolom"]
     pemasok, tujuan = data.suppliers[i], data.destinations[j]
 
     st.markdown(f"#### Iterasi {langkah['iterasi']}")
+    if "jenis" in langkah:  # khusus VAM
+        nama = pemasok if langkah["jenis"] == "baris" else tujuan
+        st.info(f"Penalti terbesar: **{format_num(langkah['penalti'])}** pada {langkah['jenis']} **{nama}**")
+        with st.expander("Lihat semua penalti pada iterasi ini"):
+            kiri, kanan = st.columns(2)
+            for kolom_ui, judul, label, kunci in (
+                (kiri, "Pemasok", data.suppliers, "penalti_baris"),
+                (kanan, "Tujuan", data.destinations, "penalti_kolom"),
+            ):
+                penalti = pd.DataFrame(
+                    [{judul: label[k], "Penalti": v} for k, v in sorted(langkah[kunci].items())]
+                )
+                kolom_ui.dataframe(penalti, use_container_width=True, hide_index=True)
+
     tabel = pd.DataFrame(langkah["matriks"], index=data.suppliers, columns=data.destinations)
 
     def sorot(df: pd.DataFrame) -> pd.DataFrame:
@@ -905,15 +921,9 @@ def _render_iterasi_nwc(data: TransportationData, langkah: dict) -> None:
     )
 
 
-def render_proses_perhitungan_page() -> None:
-    st.title("Proses Solusi Awal")
-
-    data = _require_valid_data()
-    if data is None:
-        return
-
-    st.subheader("Northwest Corner Method (NWC)")
-    riwayat = list(iterasi_nwc(data.cost, data.supply, data.demand))
+def _render_proses_tab(data: TransportationData, code: str, solver) -> None:
+    st.subheader(METHOD_SOLVERS[code][0])
+    riwayat = list(solver(data.cost, data.supply, data.demand))
     if not riwayat:
         st.info("Tidak ada data untuk dihitung.")
         return
@@ -922,14 +932,14 @@ def render_proses_perhitungan_page() -> None:
     m1.metric("Jumlah Iterasi", f"{len(riwayat)}")
     m2.metric("Total Biaya Awal (Z)", format_idr(riwayat[-1]["akumulasi"]))
 
-    if st.toggle("Tampilkan semua iterasi sekaligus", key="nwc_semua"):
+    if st.toggle("Tampilkan semua iterasi sekaligus", key=f"{code}_semua"):
         for langkah in riwayat:
-            _render_iterasi_nwc(data, langkah)
+            _render_iterasi(data, langkah)
     else:
         nomor = 1
         if len(riwayat) > 1:
-            nomor = st.slider("Pilih iterasi", 1, len(riwayat), 1, key="nwc_iterasi")
-        _render_iterasi_nwc(data, riwayat[nomor - 1])
+            nomor = st.slider("Pilih iterasi", 1, len(riwayat), 1, key=f"{code}_iterasi")
+        _render_iterasi(data, riwayat[nomor - 1])
 
     st.subheader("Ringkasan Iterasi")
     ringkasan = pd.DataFrame(
@@ -951,6 +961,20 @@ def render_proses_perhitungan_page() -> None:
         use_container_width=True,
         hide_index=True,
     )
+
+
+def render_proses_perhitungan_page() -> None:
+    st.title("Proses Solusi Awal")
+
+    data = _require_valid_data()
+    if data is None:
+        return
+
+    solvers = {"NWC": iterasi_nwc, "LCM": iterasi_lcm, "VAM": iterasi_vam}
+    tabs = st.tabs([METHOD_SOLVERS[code][0] for code in solvers])
+    for tab, (code, solver) in zip(tabs, solvers.items()):
+        with tab:
+            _render_proses_tab(data, code, solver)
 
 
 def main():
