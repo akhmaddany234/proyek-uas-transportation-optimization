@@ -19,7 +19,7 @@ from algorithms import (MODIResult,TransportationData,TransportationResult,parse
 
 DEFAULT_CSV_PATH = BASE_DIR / "tabel_biaya_transportasi.csv"
 
-PAGES = ["Dashboard","Data Transportasi","Solusi Awal","Perbandingan Solusi Awal","Optimasi MODI","Analisis Konvergensi","Bio"]
+PAGES = ["Dashboard","Data Transportasi","Solusi Awal", "Proses solusi awal", "Perbandingan Solusi Awal","Optimasi MODI","Analisis Konvergensi"]
 
 METHOD_SOLVERS = {
     "NWC": ("Northwest Corner Method (NWC)", solve_nwc),
@@ -877,8 +877,8 @@ def render_convergence_page() -> None:
         st.plotly_chart(fig_multi, use_container_width=True)
 
 
-def render_bio_page() -> None:
-    st.title("Bio Profile")
+def render_proses_perhitungan_page() -> None:
+    st.title("Proses Perhitungan")
 
 def main():
     st.set_page_config(
@@ -916,14 +916,15 @@ def main():
         render_data_page()
     elif page == "Solusi Awal":
         render_initial_solutions_page()
+    elif page == "Proses solusi awal":
+        render_proses_perhitungan_page()    
     elif page == "Perbandingan Solusi Awal":
         render_comparison_page()
     elif page == "Optimasi MODI":
         render_modi_page()
     elif page == "Analisis Konvergensi":
         render_convergence_page()
-    elif page == "Bio":
-        render_bio_page()
+
 
 
 if __name__ == "__main__":
