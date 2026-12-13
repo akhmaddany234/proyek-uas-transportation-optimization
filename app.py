@@ -880,26 +880,51 @@ def render_convergence_page() -> None:
         st.plotly_chart(fig_multi, use_container_width=True)
 
 
+def _render_iterasi_vam(data: TransportationData, langkah: dict) -> None:
+    """Menampilkan satu iterasi VAM dengan susunan bagian A-D seperti di notebook."""
+    i, j = langkah["baris"], langkah["kolom"]
+    jenis = langkah["jenis"]
+
+    st.markdown(f"## Iterasi {langkah['iterasi']} - VAM Modifikasi")
+
+    st.markdown("### A. Matriks Alokasi Sementara")
+    tabel = pd.DataFrame(langkah["matriks"], index=data.suppliers, columns=data.destinations)
+    _render_allocation_matrix(tabel)
+
+    for huruf, sumbu, label, indeks in (("B", "baris", data.suppliers, i), ("C", "kolom", data.destinations, j)):
+        st.markdown(f"### {huruf}. Perhitungan Penalti {sumbu.title()}")
+        penalti = langkah[f"penalti_{sumbu}"]
+        tabel_penalti = pd.DataFrame(
+            {"Penalti": [penalti[k] for k in sorted(penalti)]},
+            index=[label[k] for k in sorted(penalti)],
+        )
+        st.dataframe(tabel_penalti.style.format("{:,.2f}"), use_container_width=True)
+
+        terpilih = jenis == sumbu
+        st.write(f"{sumbu.title()} dengan Penalti Terbesar: **{label[indeks] if terpilih else '-'}**")
+        st.write(f"Nilai Penalti {sumbu.title()}: **{format_num(langkah['penalti']) if terpilih else 0}**")
+
+    st.markdown("### D. Hasil Pemilihan Sel dan Alokasi")
+    st.markdown(
+        f"""
+| Keterangan | Nilai |
+|---|---|
+| Sel Terpilih (Baris, Kolom) | ({data.suppliers[i]}, {data.destinations[j]}) |
+| Cost pada Sel Terpilih | {format_idr(langkah['biaya_satuan'])} |
+| Jumlah Alokasi | {format_num(langkah['alokasi'])} |
+| Biaya Langkah | {format_idr(langkah['biaya_langkah'])} |
+| Akumulasi Biaya (Z) | {format_idr(langkah['akumulasi'])} |
+"""
+    )
+    st.divider()
+
+
 def _render_iterasi(data: TransportationData, langkah: dict) -> None:
     """Menampilkan satu iterasi: matriks alokasi utuh dan ringkasan sel yang diisi."""
     i, j = langkah["baris"], langkah["kolom"]
     pemasok, tujuan = data.suppliers[i], data.destinations[j]
 
     st.markdown(f"#### Iterasi {langkah['iterasi']}")
-    if "jenis" in langkah:  # khusus VAM
-        nama = pemasok if langkah["jenis"] == "baris" else tujuan
-        st.info(f"Penalti terbesar: **{format_num(langkah['penalti'])}** pada {langkah['jenis']} **{nama}**")
-        with st.expander("Lihat semua penalti pada iterasi ini"):
-            kiri, kanan = st.columns(2)
-            for kolom_ui, judul, label, kunci in (
-                (kiri, "Pemasok", data.suppliers, "penalti_baris"),
-                (kanan, "Tujuan", data.destinations, "penalti_kolom"),
-            ):
-                penalti = pd.DataFrame(
-                    [{judul: label[k], "Penalti": v} for k, v in sorted(langkah[kunci].items())]
-                )
-                kolom_ui.dataframe(penalti, use_container_width=True, hide_index=True)
-
     tabel = pd.DataFrame(langkah["matriks"], index=data.suppliers, columns=data.destinations)
 
     def sorot(df: pd.DataFrame) -> pd.DataFrame:
@@ -928,18 +953,20 @@ def _render_proses_tab(data: TransportationData, code: str, solver) -> None:
         st.info("Tidak ada data untuk dihitung.")
         return
 
+    tampilkan = _render_iterasi_vam if code == "VAM" else _render_iterasi
+
     m1, m2 = st.columns(2)
     m1.metric("Jumlah Iterasi", f"{len(riwayat)}")
     m2.metric("Total Biaya Awal (Z)", format_idr(riwayat[-1]["akumulasi"]))
 
-    # if st.toggle("Tampilkan semua iterasi sekaligus", key=f"{code}_semua"):
-    #     for langkah in riwayat:
-    #         _render_iterasi(data, langkah)
-    # else:
-    #     nomor = 1
-    #     if len(riwayat) > 1:
-    #         nomor = st.slider("Pilih iterasi", 1, len(riwayat), 1, key=f"{code}_iterasi")
-    #     _render_iterasi(data, riwayat[nomor - 1])
+    if st.toggle("Tampilkan semua iterasi sekaligus", key=f"{code}_semua"):
+        for langkah in riwayat:
+            tampilkan(data, langkah)
+    else:
+        nomor = 1
+        if len(riwayat) > 1:
+            nomor = st.slider("Pilih iterasi", 1, len(riwayat), 1, key=f"{code}_iterasi")
+        tampilkan(data, riwayat[nomor - 1])
 
     st.subheader("Ringkasan Iterasi")
     ringkasan = pd.DataFrame(
