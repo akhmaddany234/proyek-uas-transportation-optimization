@@ -16,10 +16,11 @@ if str(BASE_DIR) not in sys.path:
 
 from algorithms import (MODIResult,TransportationData,TransportationResult,parse_and_validate_csv,
                         solve_lcm,solve_modi,solve_nwc,solve_vam,)
+from algorithms.nwc import iterasi_nwc
 
 DEFAULT_CSV_PATH = BASE_DIR / "tabel_biaya_transportasi.csv"
 
-PAGES = ["Dashboard","Data Transportasi","Solusi Awal", "Proses solusi awal", "Perbandingan Solusi Awal","Optimasi MODI","Analisis Konvergensi"]
+PAGES = ["Dashboard","Data Transportasi","Solusi Awal", "Proses Solusi Awal", "Perbandingan Solusi Awal","Optimasi MODI","Analisis Konvergensi"]
 
 METHOD_SOLVERS = {
     "NWC": ("Northwest Corner Method (NWC)", solve_nwc),
@@ -877,8 +878,80 @@ def render_convergence_page() -> None:
         st.plotly_chart(fig_multi, use_container_width=True)
 
 
+def _render_iterasi_nwc(data: TransportationData, langkah: dict) -> None:
+    """Menampilkan satu iterasi NWC: matriks alokasi utuh dan ringkasan sel yang diisi."""
+    i, j = langkah["baris"], langkah["kolom"]
+    pemasok, tujuan = data.suppliers[i], data.destinations[j]
+
+    st.markdown(f"#### Iterasi {langkah['iterasi']}")
+    tabel = pd.DataFrame(langkah["matriks"], index=data.suppliers, columns=data.destinations)
+
+    def sorot(df: pd.DataFrame) -> pd.DataFrame:
+        gaya = pd.DataFrame("", index=df.index, columns=df.columns)
+        gaya.iloc[i, j] = "background-color: #fde68a; font-weight: 700; color: #78350f;"
+        return gaya
+
+    st.dataframe(tabel.style.format("{:,.2f}").apply(sorot, axis=None), use_container_width=True)
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Sel yang Diisi", f"{pemasok} → {tujuan}")
+    c2.metric("Alokasi", f"{format_num(langkah['alokasi'])} unit")
+    c3.metric("Biaya Langkah", format_idr(langkah["biaya_langkah"]))
+    c4.metric("Akumulasi Biaya (Z)", format_idr(langkah["akumulasi"]))
+    st.caption(
+        f"Biaya per unit: {format_idr(langkah['biaya_satuan'])} | "
+        f"Sisa supply {pemasok}: {format_num(langkah['sisa_supply'])} | "
+        f"Sisa demand {tujuan}: {format_num(langkah['sisa_demand'])}"
+    )
+
+
 def render_proses_perhitungan_page() -> None:
-    st.title("Proses Perhitungan")
+    st.title("Proses Solusi Awal")
+
+    data = _require_valid_data()
+    if data is None:
+        return
+
+    st.subheader("Northwest Corner Method (NWC)")
+    riwayat = list(iterasi_nwc(data.cost, data.supply, data.demand))
+    if not riwayat:
+        st.info("Tidak ada data untuk dihitung.")
+        return
+
+    m1, m2 = st.columns(2)
+    m1.metric("Jumlah Iterasi", f"{len(riwayat)}")
+    m2.metric("Total Biaya Awal (Z)", format_idr(riwayat[-1]["akumulasi"]))
+
+    if st.toggle("Tampilkan semua iterasi sekaligus", key="nwc_semua"):
+        for langkah in riwayat:
+            _render_iterasi_nwc(data, langkah)
+    else:
+        nomor = 1
+        if len(riwayat) > 1:
+            nomor = st.slider("Pilih iterasi", 1, len(riwayat), 1, key="nwc_iterasi")
+        _render_iterasi_nwc(data, riwayat[nomor - 1])
+
+    st.subheader("Ringkasan Iterasi")
+    ringkasan = pd.DataFrame(
+        [
+            {
+                "Iterasi": x["iterasi"],
+                "Sel": f"{data.suppliers[x['baris']]} → {data.destinations[x['kolom']]}",
+                "Alokasi": x["alokasi"],
+                "Biaya Langkah (Rp)": x["biaya_langkah"],
+                "Akumulasi Z (Rp)": x["akumulasi"],
+            }
+            for x in riwayat
+        ]
+    )
+    st.dataframe(
+        ringkasan.style.format(
+            {"Alokasi": "{:,.2f}", "Biaya Langkah (Rp)": "{:,.2f}", "Akumulasi Z (Rp)": "{:,.2f}"}
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
+
 
 def main():
     st.set_page_config(
@@ -916,7 +989,7 @@ def main():
         render_data_page()
     elif page == "Solusi Awal":
         render_initial_solutions_page()
-    elif page == "Proses solusi awal":
+    elif page == "Proses Solusi Awal":
         render_proses_perhitungan_page()    
     elif page == "Perbandingan Solusi Awal":
         render_comparison_page()
