@@ -17,12 +17,13 @@ if str(BASE_DIR) not in sys.path:
 from algorithms import (MODIResult,TransportationData,TransportationResult,parse_and_validate_csv,
                         solve_lcm,solve_modi,solve_nwc,solve_vam,)
 from algorithms.lcm import iterasi_lcm
+from algorithms.modi import MODIIterationRecord
 from algorithms.nwc import iterasi_nwc
 from algorithms.vam import iterasi_vam
 
 DEFAULT_CSV_PATH = BASE_DIR / "tabel_biaya_transportasi.csv"
 
-PAGES = ["Dashboard","Data Transportasi","Solusi Awal", "Proses Solusi Awal", "Perbandingan Solusi Awal","Optimasi MODI","Analisis Konvergensi"]
+PAGES = ["Dashboard","Data Transportasi","Solusi Awal", "Proses Solusi Awal", "Perbandingan Solusi Awal","Optimasi MODI","Proses MODI","Analisis Konvergensi"]
 
 METHOD_SOLVERS = {
     "NWC": ("Northwest Corner Method (NWC)", solve_nwc),
@@ -1004,6 +1005,162 @@ def render_proses_perhitungan_page() -> None:
             _render_proses_tab(data, code, solver)
 
 
+# ==============================================================================
+# HALAMAN — PROSES MODI (PER ITERASI)
+# ==============================================================================
+def _tabel_dengan_sorotan(df: pd.DataFrame, sorotan: dict[tuple[int, int], str], fmt: str = "{:,.2f}"):
+    """DataFrame berformat dengan warna latar pada sel tertentu: {(baris, kolom): css}."""
+
+    def gaya(d: pd.DataFrame) -> pd.DataFrame:
+        hasil = pd.DataFrame("", index=d.index, columns=d.columns)
+        for (r, c), css in sorotan.items():
+            hasil.iloc[r, c] = css
+        return hasil
+
+    return df.style.format(fmt).apply(gaya, axis=None)
+
+
+def _render_iterasi_modi(data: TransportationData, rec: MODIIterationRecord) -> None:
+    sup, dst = data.suppliers, data.destinations
+    i_in, j_in = rec.entering_cell
+    i_out, j_out = rec.leaving_cell
+    basis = set(rec.basis_before or [])
+
+    st.markdown(f"## Iterasi {rec.iteration} - MODI")
+
+    st.markdown("### A. Matriks Alokasi Sebelum Iterasi")
+    st.caption("Sel hijau = sel basis (terisi). Sel kuning = sel masuk.")
+    sebelum = pd.DataFrame(rec.allocation_before, index=sup, columns=dst)
+    sorot = {(i, j): "background-color: #dcfce7; color: #14532d;" for i, j in basis}
+    sorot[(i_in, j_in)] = "background-color: #fde68a; font-weight: 700; color: #78350f;"
+    st.dataframe(_tabel_dengan_sorotan(sebelum, sorot), use_container_width=True)
+
+    st.markdown("### B. Nilai Potensial (R_i dan K_j)")
+    st.caption("Dihitung dari sel basis dengan R_i + K_j = C_ij, dengan R pertama = 0.")
+    kiri, kanan = st.columns(2)
+    kiri.dataframe(
+        pd.DataFrame({"Pemasok": sup, "Nilai R_i": rec.u}).style.format({"Nilai R_i": "{:,.2f}"}),
+        use_container_width=True, hide_index=True,
+    )
+    kanan.dataframe(
+        pd.DataFrame({"Tujuan": dst, "Nilai K_j": rec.v}).style.format({"Nilai K_j": "{:,.2f}"}),
+        use_container_width=True, hide_index=True,
+    )
+
+    st.markdown("### C. Matriks Indeks Perbaikan (Δ_ij = C_ij − R_i − K_j)")
+    st.caption("Sel basis bernilai 0. Merah = Δ negatif (berpotensi menurunkan biaya). Kuning = Δ paling negatif (sel masuk).")
+    delta = pd.DataFrame(rec.delta_matrix, index=sup, columns=dst)
+    sorot = {
+        (i, j): "background-color: #fee2e2; color: #991b1b;"
+        for i in range(delta.shape[0]) for j in range(delta.shape[1])
+        if (i, j) not in basis and rec.delta_matrix[i, j] < -1e-7
+    }
+    sorot[(i_in, j_in)] = "background-color: #fde68a; font-weight: 700; color: #78350f;"
+    st.dataframe(_tabel_dengan_sorotan(delta, sorot), use_container_width=True)
+
+    st.markdown("### D. Sel Masuk, Siklus Tertutup, dan Sel Keluar")
+    st.markdown(
+        f"""
+| Keterangan | Nilai |
+|---|---|
+| Sel Masuk | ({sup[i_in]}, {dst[j_in]}) |
+| Indeks Perbaikan (Δ) | {format_num(rec.improvement_index)} |
+| Siklus Tertutup | {rec.cycle_str} |
+| Theta (θ) | {format_num(rec.theta)} |
+| Sel Keluar | ({sup[i_out]}, {dst[j_out]}) |
+| Langkah Degenerasi | {"Ya (θ = 0)" if rec.is_degenerate_step else "Tidak"} |
+"""
+    )
+
+    st.markdown("### E. Matriks Alokasi Setelah Iterasi")
+    sesudah = pd.DataFrame(rec.allocation_after, index=sup, columns=dst)
+    sorot = {(i_in, j_in): "background-color: #fde68a; font-weight: 700; color: #78350f;"}
+    st.dataframe(_tabel_dengan_sorotan(sesudah, sorot), use_container_width=True)
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Biaya Sebelum", format_idr(rec.total_cost_before))
+    c2.metric("Biaya Setelah", format_idr(rec.total_cost_after))
+    c3.metric("Penurunan", format_idr(rec.total_cost_before - rec.total_cost_after))
+    st.divider()
+
+
+def _render_pemeriksaan_akhir_modi(data: TransportationData, res: MODIResult) -> None:
+    st.markdown("## Pemeriksaan Optimalitas Akhir")
+    kiri, kanan = st.columns(2)
+    kiri.dataframe(
+        pd.DataFrame({"Pemasok": data.suppliers, "Nilai R_i": res.final_u}).style.format({"Nilai R_i": "{:,.2f}"}),
+        use_container_width=True, hide_index=True,
+    )
+    kanan.dataframe(
+        pd.DataFrame({"Tujuan": data.destinations, "Nilai K_j": res.final_v}).style.format({"Nilai K_j": "{:,.2f}"}),
+        use_container_width=True, hide_index=True,
+    )
+    delta = pd.DataFrame(res.final_delta_matrix, index=data.suppliers, columns=data.destinations)
+    st.dataframe(delta.style.format("{:,.2f}"), use_container_width=True)
+    if res.is_optimal:
+        st.success("Seluruh Δij ≥ 0, sehingga solusi sudah **optimal**.")
+    else:
+        st.warning(f"Status: **{res.status}**.")
+    st.markdown("#### Matriks Alokasi Akhir")
+    _render_allocation_matrix(res.allocation_df)
+    st.metric("Total Biaya Akhir (Z)", format_idr(res.final_cost))
+
+
+def render_proses_modi_page() -> None:
+    st.title("Proses Optimasi MODI per Iterasi")
+
+    data = _require_valid_data()
+    if data is None:
+        return
+
+    kiri, kanan = st.columns([2, 1])
+    with kiri:
+        metode = st.selectbox(
+            "Pilih Metode Solusi Awal",
+            options=["NWC", "LCM", "VAM"],
+            format_func=lambda c: f"{c} — {METHOD_SOLVERS[c][0]}",
+            key="proses_modi_metode",
+        )
+    with kanan:
+        st.write("")
+        st.write("")
+        jalankan = st.button("Jalankan MODI", type="primary", use_container_width=True, key="proses_modi_run")
+
+    if jalankan:
+        with st.spinner(f"Menjalankan MODI dari solusi awal {metode}..."):
+            _compute_modi_method(data, metode)
+
+    res: MODIResult | None = st.session_state["modi_results"].get(metode)
+    if res is None:
+        st.info(f"Klik **Jalankan MODI** untuk melihat proses optimasi dari solusi awal {metode}.")
+        return
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Jumlah Iterasi", f"{res.iterations_count}")
+    c2.metric("Biaya Awal", format_idr(res.initial_cost))
+    c3.metric("Biaya Akhir", format_idr(res.final_cost))
+
+    if not res.history:
+        st.success("Solusi awal sudah optimal pada iterasi ke-0, tidak ada iterasi perbaikan.")
+        _render_pemeriksaan_akhir_modi(data, res)
+        return
+
+    semua = st.toggle("Tampilkan semua iterasi sekaligus", key=f"modi_semua_{metode}")
+    if semua:
+        for rec in res.history:
+            _render_iterasi_modi(data, rec)
+    else:
+        nomor = 1
+        if len(res.history) > 1:
+            nomor = st.slider("Pilih iterasi", 1, len(res.history), 1, key=f"modi_iter_{metode}")
+        _render_iterasi_modi(data, res.history[nomor - 1])
+
+    if semua or nomor == len(res.history):
+        _render_pemeriksaan_akhir_modi(data, res)
+    else:
+        st.caption("Geser slider ke iterasi terakhir untuk melihat pemeriksaan optimalitas akhir.")
+
+
 def main():
     st.set_page_config(
         page_title="Optimasi Biaya Transportasi",
@@ -1046,6 +1203,8 @@ def main():
         render_comparison_page()
     elif page == "Optimasi MODI":
         render_modi_page()
+    elif page == "Proses MODI":
+        render_proses_modi_page()
     elif page == "Analisis Konvergensi":
         render_convergence_page()
 

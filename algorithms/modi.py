@@ -31,6 +31,13 @@ class MODIIterationRecord:
     total_cost_before: float
     total_cost_after: float
     is_degenerate_step: bool
+    # Data tambahan untuk menampilkan proses per iterasi (sebelum pivot dilakukan)
+    u: np.ndarray | None = None
+    v: np.ndarray | None = None
+    delta_matrix: np.ndarray | None = None
+    basis_before: list[tuple[int, int]] | None = None
+    allocation_before: np.ndarray | None = None
+    allocation_after: np.ndarray | None = None
 
 
 @dataclass
@@ -401,6 +408,8 @@ def solve_modi(
 
         chosen_delta, entering_cell, cycle, theta, leaving_cell, next_basis_set = chosen_pivot
         cost_before = calculate_total_cost(cost_arr, allocation)
+        allocation_before = allocation.copy()
+        basis_before = sorted(basis_set)
 
         # Pembaruan alokasi sepanjang siklus tertutup dengan tanda (+, -, +, -, ...)
         for idx, (r, c) in enumerate(cycle):
@@ -433,6 +442,12 @@ def solve_modi(
             total_cost_before=cost_before,
             total_cost_after=cost_after,
             is_degenerate_step=is_deg_step,
+            u=u.copy(),
+            v=v.copy(),
+            delta_matrix=delta.copy(),
+            basis_before=basis_before,
+            allocation_before=allocation_before,
+            allocation_after=allocation.copy(),
         )
         history.append(record)
         convergence_rows.append(
